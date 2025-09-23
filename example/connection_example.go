@@ -9,7 +9,7 @@ import (
 	"github.com/Abdullah-Al-Noman-Shagor/Kafka-Clone/kafka"
 )
 
-func main() {
+func main_connection() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
