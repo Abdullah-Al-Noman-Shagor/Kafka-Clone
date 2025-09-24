@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 
 	"github.com/Abdullah-Al-Noman-Shagor/Kafka-Clone/kafka"
@@ -17,6 +18,19 @@ type Broker struct {
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
 	listener    net.Listener
+	topics      map[string]*kafka.Topic
+	mu          sync.Mutex
+}
+
+func (b *Broker) getOrCreateTopic(name string) *kafka.Topic {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if t, ok := b.topics[name]; ok {
+		return t
+	}
+	tp := kafka.NewTopic(name)
+	b.topics[name] = tp
+	return tp
 }
 
 func NewBroker(cfg BrokerConfig) *Broker {
@@ -26,6 +40,7 @@ func NewBroker(cfg BrokerConfig) *Broker {
 		connManager: kafka.NewConnectionManager(),
 		ctx:         ctx,
 		cancel:      cancel,
+		topics:      make(map[string]*kafka.Topic),
 	}
 	b.connManager.StartCleanUp(ctx, b.config.IdleTimeout, b.config.CleanupInterval)
 	return b
@@ -84,10 +99,37 @@ func (b *Broker) handleConnection(conn net.Conn) {
 		case <-b.ctx.Done():
 			return
 		default:
+
 			msg := scanner.Text()
 			fmt.Printf("Received from %s: %s\n", addr, msg)
 			b.connManager.UpdateClient(addr)
-			_, _ = conn.Write([]byte("Ack: " + msg + "\n"))
+			if strings.HasPrefix(msg, "PUBLISH:") {
+				parts := strings.SplitN(strings.TrimPrefix(msg, "PUBLISH:"), ":", 2)
+				if len(parts) != 2 {
+					_, _ = conn.Write([]byte("Error: invalid publish format. Use PUBLISH:topic:message\n"))
+					continue
+				}
+				topic := b.getOrCreateTopic(parts[0])
+				topic.Publish([]byte(parts[1]))
+				_, _ = conn.Write([]byte("Ack: published -> " + parts[1] + "\n"))
+				continue
+			}
+
+			if strings.HasPrefix(msg, "SUBSCRIBE:") {
+				topicName := strings.TrimPrefix(msg, "SUBSCRIBE:")
+				if topicName == "" {
+					_, _ = conn.Write([]byte("Error: missing topic name\n"))
+					continue
+				}
+				topic := b.getOrCreateTopic(topicName)
+				messages := topic.Consume()
+				for _, m := range messages {
+					_, _ = conn.Write(append(m, '\n'))
+				}
+				continue
+			}
+
+			_, _ = conn.Write([]byte("Ack: published\n"))
 		}
 	}
 }
