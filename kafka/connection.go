@@ -10,6 +10,8 @@ import (
 type Client struct {
 	Conn       net.Conn
 	LastActive time.Time
+	Consumer   bool
+	TopicName  string
 }
 
 type ConnectionManager struct {
@@ -29,6 +31,7 @@ func (cm *ConnectionManager) AddClient(conn net.Conn) {
 	cm.clients[conn.RemoteAddr().String()] = &Client{
 		Conn:       conn,
 		LastActive: time.Now(),
+		Consumer:   false,
 	}
 }
 
@@ -55,6 +58,20 @@ func (cm *ConnectionManager) UpdateClient(addr string) {
 	defer cm.mu.Unlock()
 	if c, ok := cm.clients[addr]; ok {
 		c.LastActive = time.Now()
+	}
+}
+func (cm *ConnectionManager) SubscribeClient(addr string) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	if c, ok := cm.clients[addr]; ok {
+		c.Consumer = true
+	}
+}
+func (cm *ConnectionManager) GetTopicWiseSubscribedClients() {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	if c, ok := cm.clients[addr]; ok {
+		c.Consumer = true
 	}
 }
 

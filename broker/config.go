@@ -1,6 +1,9 @@
 package broker
 
-import "time"
+import (
+	"net"
+	"time"
+)
 
 type BrokerConfig struct {
 	Host            string
@@ -8,4 +11,8 @@ type BrokerConfig struct {
 	IdleTimeout     time.Duration
 	CleanupInterval time.Duration
 	MaxClients      int
+}
+type ConsumerConfig struct {
+	Subscribers  []net.Conn
+	MaxConsumers int
 }

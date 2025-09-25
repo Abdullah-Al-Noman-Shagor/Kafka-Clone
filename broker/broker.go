@@ -19,7 +19,8 @@ type Broker struct {
 	wg          sync.WaitGroup
 	listener    net.Listener
 	topics      map[string]*kafka.Topic
-	mu          sync.Mutex
+
+	mu sync.Mutex
 }
 
 func (b *Broker) getOrCreateTopic(name string) *kafka.Topic {
@@ -115,14 +116,17 @@ func (b *Broker) handleConnection(conn net.Conn) {
 				continue
 			}
 
-			if strings.HasPrefix(msg, "SUBSCRIBE:") {
-				topicName := strings.TrimPrefix(msg, "SUBSCRIBE:")
+			if after, ok := strings.CutPrefix(msg, "SUBSCRIBE:"); ok {
+				topicName := after
 				if topicName == "" {
 					_, _ = conn.Write([]byte("Error: missing topic name\n"))
 					continue
 				}
+
 				topic := b.getOrCreateTopic(topicName)
+				b.connManager.SubscribeClient(addr)
 				messages := topic.Consume()
+
 				for _, m := range messages {
 					_, _ = conn.Write(append(m, '\n'))
 				}
